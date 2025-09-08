@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Розмітка паркувальних місць</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 20px;
+      background: #f4f4f4;
+    }
+    #video-container {
+      position: relative;
+      display: inline-block;
+    }
+    canvas {
+      border: 2px solid #333;
+      border-radius: 8px;
+      max-width: 100%;
+    }
+    #controls {
+      margin-top: 15px;
+    }
+    textarea {
+      width: 600px;
+      height: 150px;
+      margin-top: 10px;
+    }
+    input[type="file"] {
+      margin-bottom: 15px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Розмітка паркувальних місць</h1>
+
+  <input type="file" id="fileInput" accept="image/*">
+  <input type="file" id="jsonInput" accept=".json">
+
+  <div id="video-container">
+    <img id="sourceImage" style="display:none;">
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div id="controls">
+    <button id="clear">Очистити</button>
+    <button id="export">Експортувати JSON</button>
+    <button id="save">Зберегти JSON як файл</button>
+  </div>
+
+  <textarea id="output" readonly></textarea>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const jsonInput = document.getElementById("jsonInput");
+    const img = document.getElementById("sourceImage");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const clearBtn = document.getElementById("clear");
+    const exportBtn = document.getElementById("export");
+    const saveBtn = document.getElementById("save");
+    const output = document.getElementById("output");
+
+    let rects = [];
+    let startX, startY, isDrawing = false;
+    let currentFileName = "image";
+
+    let currentRect = null; // Прямокутник, який малюється
+
+    // Завантаження локальної картинки
+    fileInput.addEventListener("change", e => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      currentFileName = file.name.replace(/\.[^/.]+$/, "");
+
+      const reader = new FileReader();
+      reader.onload = event => {
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    img.onload = () => {
+      canvas.width = img.width;
+      canvas.height = img.height;
+      drawFrame();
+    };
+
+    function drawFrame() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      // Малюємо існуючі прямокутники
+      rects.forEach(r => {
+        ctx.strokeStyle = "red";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(r.x, r.y, r.width, r.height);
+      });
+
+      // Малюємо поточний прямокутник під час малювання
+      if (currentRect) {
+        ctx.strokeStyle = "blue";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]); // пунктир
+        ctx.strokeRect(currentRect.x, currentRect.y, currentRect.width, currentRect.height);
+        ctx.setLineDash([]);
+      }
+
+      requestAnimationFrame(drawFrame);
+    }
+
+    canvas.addEventListener("mousedown", e => {
+      const rect = canvas.getBoundingClientRect();
+      startX = e.clientX - rect.left;
+      startY = e.clientY - rect.top;
+      isDrawing = true;
+    });
+
+    canvas.addEventListener("mousemove", e => {
+      if (!isDrawing) return;
+      const rect = canvas.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+      currentRect = {
+        x: startX,
+        y: startY,
+        width: mouseX - startX,
+        height: mouseY - startY
+      };
+    });
+
+    canvas.addEventListener("mouseup", e => {
+      if (!isDrawing) return;
+      rects.push(currentRect);
+      currentRect = null;
+      isDrawing = false;
+    });
+
+    clearBtn.addEventListener("click", () => {
+      rects = [];
+      output.value = "";
+    });
+
+    exportBtn.addEventListener("click", () => {
+      output.value = JSON.stringify(rects, null, 2);
+    });
+
+    saveBtn.addEventListener("click", () => {
+      const dataStr = JSON.stringify(rects, null, 2);
+      const blob = new Blob([dataStr], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${currentFileName}_parking-slots.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    jsonInput.addEventListener("change", e => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = event => {
+        try {
+          const loadedRects = JSON.parse(event.target.result);
+          if (!Array.isArray(loadedRects)) {
+            alert("Некоректний формат JSON");
+            return;
+          }
+          if (!img.src) {
+            alert("Спочатку завантажте картинку, на яку потрібно накласти розмітку.");
+            return;
+          }
+          rects = loadedRects;
+        } catch (err) {
+          alert("Помилка при читанні JSON: " + err);
+        }
+      };
+      reader.readAsText(file);
+    });
+  </script>
+</body>
+</html>

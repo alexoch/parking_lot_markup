@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Розмітка паркувальних місць (MJPEG)</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 20px;
+      background: #f4f4f4;
+    }
+    #video-container {
+      position: relative;
+      display: inline-block;
+    }
+    canvas {
+      border: 2px solid #333;
+      border-radius: 8px;
+      max-width: 100%;
+    }
+    #controls {
+      margin-top: 15px;
+    }
+    textarea {
+      width: 600px;
+      height: 150px;
+      margin-top: 10px;
+    }
+    input {
+      padding: 6px;
+      margin-right: 5px;
+      width: 400px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Розмітка паркувальних місць (MJPEG)</h1>
+
+  <div>
+    <input type="text" id="streamUrl" placeholder="Введіть URL MJPEG потоку">
+    <button id="loadStream">Завантажити</button>
+  </div>
+
+  <div id="video-container">
+    <canvas id="videoCanvas"></canvas>
+    <canvas id="overlayCanvas"></canvas>
+  </div>
+
+  <div id="controls">
+    <button id="clear">Очистити</button>
+    <button id="export">Експортувати JSON</button>
+  </div>
+
+  <textarea id="output" readonly></textarea>
+
+  <script>
+    const videoCanvas = document.getElementById("videoCanvas");
+    const overlayCanvas = document.getElementById("overlayCanvas");
+    const vctx = videoCanvas.getContext("2d");
+    const octx = overlayCanvas.getContext("2d");
+
+    const clearBtn = document.getElementById("clear");
+    const exportBtn = document.getElementById("export");
+    const output = document.getElementById("output");
+    const loadStreamBtn = document.getElementById("loadStream");
+    const streamUrlInput = document.getElementById("streamUrl");
+
+    let rects = [];
+    let startX, startY, isDrawing = false;
+    let img = new Image();
+    img.crossOrigin = "anonymous";
+
+    // Завантаження MJPEG потоку
+    loadStreamBtn.addEventListener("click", () => {
+      const url = streamUrlInput.value.trim();
+      if (!url) {
+        alert("Введіть URL потоку");
+        return;
+      }
+      img.src = url;
+      img.onload = () => {
+        videoCanvas.width = img.width;
+        videoCanvas.height = img.height;
+        overlayCanvas.width = img.width;
+        overlayCanvas.height = img.height;
+        drawFrame();
+      };
+    });
+
+    function drawFrame() {
+      vctx.drawImage(img, 0, 0, videoCanvas.width, videoCanvas.height);
+      requestAnimationFrame(drawFrame);
+    }
+
+    // Малювання прямокутників на overlay
+    overlayCanvas.addEventListener("mousedown", e => {
+      const rect = overlayCanvas.getBoundingClientRect();
+      startX = e.clientX - rect.left;
+      startY = e.clientY - rect.top;
+      isDrawing = true;
+    });
+
+    overlayCanvas.addEventListener("mouseup", e => {
+      if (!isDrawing) return;
+      const rect = overlayCanvas.getBoundingClientRect();
+      const endX = e.clientX - rect.left;
+      const endY = e.clientY - rect.top;
+      const width = endX - startX;
+      const height = endY - startY;
+
+      rects.push({ x: startX, y: startY, width, height });
+      drawOverlay();
+      isDrawing = false;
+    });
+
+    function drawOverlay() {
+      octx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+      rects.forEach(r => {
+        octx.strokeStyle = "red";
+        octx.lineWidth = 2;
+        octx.strokeRect(r.x, r.y, r.width, r.height);
+      });
+    }
+
+    clearBtn.addEventListener("click", () => {
+      rects = [];
+      drawOverlay();
+      output.value = "";
+    });
+
+    exportBtn.addEventListener("click", () => {
+      output.value = JSON.stringify(rects, null, 2);
+    });
+  </script>
+</body>
+</html>
